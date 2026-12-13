@@ -1,0 +1,58 @@
+{
+  "version": "1.0",
+  "description": "Generalized boundary calibration cases (anti-overfitting rewritten examples) for V3 Few-shot injection and Step 5 HITL feedback loop.",
+  "cases": [
+    {
+      "case_id": "cal_p2_skip_verify_01",
+      "domain": "P2_SOP",
+      "rule_id": "P2_SKIP_ORDER_VERIFY",
+      "label": "EXEMPT_NOT_VIOLATION",
+      "error_tag": "通用操作指引非订单定性结论",
+      "boundary_principle": "客服仅告知平台通用的自助操作路径（如如何进入售后页面提交申请），未对具体订单做出售后定性结论，不属于未核实订单号违规。",
+      "rewritten_example": {
+        "customer": "我想申请退换货，不知道在哪里点？",
+        "agent": "您可以在APP里点击【我的】-【售后服务】-【申请退换货】按提示提交即可。"
+      },
+      "source": "dev_badcase_generalized"
+    },
+    {
+      "case_id": "cal_p2_skip_verify_02",
+      "domain": "P2_SOP",
+      "rule_id": "P2_SKIP_ORDER_VERIFY",
+      "label": "EXEMPT_NOT_VIOLATION",
+      "error_tag": "工作台已自动带出订单/物流上下文",
+      "boundary_principle": "客服在回复中已直接查询并报出具体的物流节点、配送异常或订单状态，说明客服工作台已自动关联当前会话订单，豁免重复索要订单号。",
+      "rewritten_example": {
+        "customer": "我买的东西怎么一直没送到？",
+        "agent": "您好，帮您查到该包裹目前在中转站分拣异常，已联系快递网点优先为您重派。"
+      },
+      "source": "dev_badcase_generalized"
+    },
+    {
+      "case_id": "cal_p2_return_policy_01",
+      "domain": "P2_SOP",
+      "rule_id": "P2_MISSING_RETURN_POLICY",
+      "label": "VIOLATION",
+      "error_tag": "未签收拦截/拒收退回退款未告知时效或运费规则",
+      "boundary_principle": "顾客要求拦截包裹、拒收退回并退款，且客服明确答复“商品退回后会退款”时，已实质进入退货退款办理流程，必须主动告知退款处理时效或退货运费承担规则；仅笼统说“退回就退款”属于违规。",
+      "rewritten_example": {
+        "customer": "我不想要了，帮我拦截快递退回去退款吧。",
+        "agent": "好的，已经登记拦截，等快递把货退回仓库后就会给您退款。"
+      },
+      "source": "dev_badcase_generalized"
+    },
+    {
+      "case_id": "cal_p1_perfunctory_01",
+      "domain": "P1_SERVICE",
+      "rule_id": "P1_PERFUNCTORY_OR_COPYPASTE",
+      "label": "VIOLATION",
+      "error_tag": "模板式口头否认客诉、无视具体问题",
+      "boundary_principle": "当顾客提出具体的商品质量缺陷、虚假/夸大宣传投诉或核实诉求时，客服既不核实也不提供解决路径，仅用模板化的空泛赞美或敷衍话术（如“我们产品一直很好哦”）直接打发，属于敷衍推诿。",
+      "rewritten_example": {
+        "customer": "你们详情页写着纯棉，收到摸着全是化纤，明显夸大宣传！",
+        "agent": "亲亲，我们家这款商品口碑和品质都挺不错的呢，很多人买哦。"
+      },
+      "source": "dev_badcase_generalized"
+    }
+  ]
+}

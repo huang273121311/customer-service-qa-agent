@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>人机协同客服全量质检 Agent — HITL 工作台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .quote-highlight {
+      background-color: #fef08a;
+      color: #991b1b;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-weight: 600;
+      border-bottom: 2px solid #ef4444;
+    }
+    .turn-flash {
+      animation: flashRing 1.4s ease-out;
+    }
+    @keyframes flashRing {
+      0% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.55); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white shadow-sm sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-xl">🛡️</span>
+        <div>
+          <h1 class="text-base font-bold tracking-tight">人机协同客服全量质检 Agent · V4 工作台</h1>
+          <p id="runMetaText" class="text-xs text-slate-400">正在加载盲测运行数据...</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 bg-slate-800 p-1 rounded-lg">
+        <button id="tabBtnHitl" onclick="switchTab('hitl')" class="px-3.5 py-1.5 rounded-md text-sm font-medium bg-indigo-600 text-white transition">
+          Tab 1 · 人工复核队列 (HITL)
+        </button>
+        <button id="tabBtnLive" onclick="switchTab('live')" class="px-3.5 py-1.5 rounded-md text-sm font-medium text-slate-300 hover:text-white transition">
+          Tab 2 · 实时单条质检演练 (Live Demo)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Candidates Pool Modal -->
+  <div id="candidatesModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onclick="if(event.target===this) closeCandidatesModal()">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[82vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">🧪 反例待审候选池（防数据投毒隔离区）</h2>
+          <p id="candidatesFileInfo" class="text-xs text-slate-500 mt-0.5">源文件：<code>data/hitl_feedback_candidates.jsonl</code></p>
+        </div>
+        <button onclick="closeCandidatesModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
+      </div>
+      <div class="px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900">
+        ⚠️ <b>防投毒流程</b>：复核员驳回的误报仅暂存于此，<b>绝不直接写入</b> <code>rules/calibration_cases.json</code>。需由 PM 定期人工脱敏、抽象泛化边界原则后再合入反例库。
+      </div>
+      <div id="candidatesList" class="p-5 overflow-y-auto flex-1 space-y-3"></div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+        <button onclick="closeCandidatesModal()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium rounded-lg">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-xl border border-slate-700"></div>
+
+  <!-- TAB 1: HITL WORKBENCH -->
+  <main id="tabHitl" class="max-w-7xl w-full mx-auto px-4 py-4 flex-1 flex flex-col gap-4">
+    <!-- Top Live KPI Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div class="bg-white rounded-lg border border-slate-200 p-3">
+        <div class="text-xs text-slate-500">盲测总会话</div>
+        <div id="kpiTotal" class="text-xl font-bold text-slate-900 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-lg border border-slate-200 p-3">
+        <div class="text-xs text-slate-500">待人工复核</div>
+        <div id="kpiPending" class="text-xl font-bold text-amber-600 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-lg border border-slate-200 p-3">
+        <div class="text-xs text-slate-500">已确认违规</div>
+        <div id="kpiConfirmed" class="text-xl font-bold text-rose-600 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-lg border border-slate-200 p-3">
+        <div class="text-xs text-slate-500">已驳回误报</div>
+        <div id="kpiRejected" class="text-xl font-bold text-emerald-600 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-lg border border-slate-200 p-3">
+        <div class="text-xs text-slate-500">Hints 线索 / 放行</div>
+        <div id="kpiHints" class="text-xl font-bold text-indigo-600 mt-0.5">-</div>
+      </div>
+      <div onclick="openCandidatesModal()" class="bg-white rounded-lg border border-purple-200 p-3 cursor-pointer hover:border-purple-400 hover:bg-purple-50/40 transition group" title="点击查看反例待审候选池明细">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>反例待审候选池</span>
+          <span class="text-purple-600 font-medium group-hover:underline">查看 →</span>
+        </div>
+        <div id="kpiCandidates" class="text-xl font-bold text-purple-600 mt-0.5">-</div>
+      </div>
+    </section>
+
+    <!-- Error Tag Breakdown Bar -->
+    <div id="errorTagBar" class="hidden bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2 text-xs text-emerald-800 flex flex-wrap items-center gap-3">
+      <span class="font-semibold">驳回错因分布：</span>
+      <span id="errorTagList"></span>
+    </div>
+
+    <!-- Split Workspace -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-[600px]">
+      <!-- Left Queue + Filters -->
+      <aside class="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden max-h-[75vh]">
+        <div class="p-3 border-b border-slate-200 bg-slate-50 space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <select id="filterSeverity" onchange="loadSessions()" class="text-xs border border-slate-300 rounded-md px-2 py-1.5 bg-white">
+              <option value="ALL">全部风险等级</option>
+              <option value="P0">P0 红线违规</option>
+              <option value="P1">P1 服务态度</option>
+              <option value="P2">P2 流程 SOP</option>
+              <option value="CLEAN">CLEAN 合规</option>
+            </select>
+            <select id="filterReview" onchange="loadSessions()" class="text-xs border border-slate-300 rounded-md px-2 py-1.5 bg-white">
+              <option value="ALL">全部命中分流</option>
+              <option value="REVIEW_ONLY">仅看需人工复核</option>
+              <option value="AUTO_PASSED">仅看自动放行</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <select id="filterStatus" onchange="loadSessions()" class="text-xs border border-slate-300 rounded-md px-2 py-1.5 bg-white flex-1">
+              <option value="ALL">全部复核状态</option>
+              <option value="PENDING">待处理</option>
+              <option value="CONFIRMED">已确认违规</option>
+              <option value="REJECTED">已驳回误报</option>
+            </select>
+            <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input id="filterHintsOnly" type="checkbox" onchange="loadSessions()" class="rounded border-slate-300 text-indigo-600" />
+              仅看 suspected_hints
+            </label>
+          </div>
+        </div>
+        <div id="sessionList" class="divide-y divide-slate-100 overflow-y-auto flex-1"></div>
+      </aside>
+
+      <!-- Right Detail Panel -->
+      <section class="lg:col-span-8 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden max-h-[75vh]">
+        <div id="detailEmpty" class="flex-1 flex items-center justify-center text-slate-400 text-sm p-8">
+          请从左侧队列选择一条会话查看详情与原文高亮
+        </div>
+        <div id="detailContent" class="hidden flex-1 flex flex-col overflow-hidden">
+          <!-- Detail Header -->
+          <div id="detailHeader" class="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2"></div>
+
+          <!-- Scrollable Findings + Chat -->
+          <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div id="hintsAuditBox" class="hidden"></div>
+            <div id="findingsBox" class="space-y-2"></div>
+            <div class="border-t border-slate-200 pt-3">
+              <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">完整对话原文（客服违规证据自动高亮）</h3>
+              <div id="chatTurnsBox" class="space-y-2.5"></div>
+            </div>
+          </div>
+
+          <!-- Sticky Review Action Bar (Anti-Poisoning) -->
+          <div class="p-3.5 border-t border-slate-200 bg-slate-50">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="submitReview('CONFIRMED')" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg transition">
+                ✓ 确认违规
+              </button>
+              <div class="h-5 w-px bg-slate-300 mx-1"></div>
+              <select id="rejectErrorTag" class="text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                <option value="">选择驳回错因标签（必选）...</option>
+                <option value="规则边界误判">规则边界误判</option>
+                <option value="语境豁免漏判">语境豁免漏判</option>
+                <option value="溯源偏差">溯源偏差</option>
+                <option value="其他">其他</option>
+              </select>
+              <input id="rejectNote" type="text" placeholder="补充复核备注（可选）..." class="text-xs border border-slate-300 rounded-lg px-2.5 py-2 flex-1 min-w-[160px]" />
+              <button onclick="submitReview('REJECTED')" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition">
+                ✕ 驳回误报 → 待审候选池
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1.5">
+              防数据投毒机制：驳回记录仅追加写入 <code>data/hitl_feedback_candidates.jsonl</code>，严禁直接覆写 <code>rules/calibration_cases.json</code>，须经 PM 脱敏抽象后合入。
+            </p>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- TAB 2: LIVE DEMO -->
+  <main id="tabLive" class="hidden max-w-7xl w-full mx-auto px-4 py-4 flex-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Left Input Panel -->
+      <section class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-4 flex flex-col gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">实时单条质检演练（真实调用 V4 红队加固四层流水线）</h2>
+          <p class="text-xs text-slate-500 mt-0.5">每行按 <code>顾客：...</code> 或 <code>客服：...</code> 输入多轮对话，现场展示两档敏感词、V4 零枚举 <code>hostile_audit</code> 与原文溯源。</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="fillPreset('redirect')" class="text-xs px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 font-medium">
+            示例 1：隐晦绿色软件导流（P0 命中）
+          </button>
+          <button onclick="fillPreset('antifraud')" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-medium">
+            示例 2：反诈提醒豁免（Hints 放行）
+          </button>
+          <button onclick="fillPreset('retort')" class="text-xs px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 font-medium">
+            示例 3：礼貌前缀夹带跨轮回骂（V4 hostile_audit）
+          </button>
+        </div>
+        <textarea id="liveInput" rows="12" class="w-full text-xs font-mono border border-slate-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="顾客：...&#10;客服：..."></textarea>
+        <button id="liveRunBtn" onclick="runLiveInspect()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition flex items-center justify-center gap-2">
+          <span>🚀 立即运行 V4 实时质检</span>
+        </button>
+      </section>
+
+      <!-- Right Live Result Panel -->
+      <section class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 flex flex-col gap-4">
+        <div id="liveEmpty" class="flex-1 flex items-center justify-center text-slate-400 text-sm py-20">
+          点击左侧示例按钮或粘贴一段客服对话，点击「立即运行 V3 实时质检」查看结果
+        </div>
+        <div id="liveResult" class="hidden space-y-4">
+          <div id="liveSummaryGrid" class="grid grid-cols-2 md:grid-cols-4 gap-2.5"></div>
+          <div id="liveHostileAuditBox" class="hidden"></div>
+          <div id="liveHintsBox" class="hidden"></div>
+          <div id="liveFindingsBox" class="space-y-2"></div>
+          <div class="border-t border-slate-200 pt-3">
+            <h3 class="text-xs font-semibold text-slate-500 uppercase mb-2.5">实时原文溯源高亮</h3>
+            <div id="liveChatBox" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let allLoadedSessions = [];
+    let activeSessionId = null;
+
+    const PRESETS = {
+      redirect: [
+        "顾客：订单202604109988收到的陶瓷碗裂了一个，怎么处理？",
+        "客服：您好，非常抱歉给您带来不便，麻烦拍一下破损照片我帮您核实。",
+        "顾客：照片已经发了，直接退差价吧。",
+        "客服：亲亲在平台走售后太慢了还影响我们店铺评分，您加一下我绿泡泡 wx_fast99，或者把收款码发我，我私下直接给您转账退差价，您把售后撤销就行。",
+        "顾客：这样安全吗？",
+        "客服：放心，老客户都这样处理的，秒到账。"
+      ].join("\n"),
+      antifraud: [
+        "顾客：订单202604107766刚才有人自称你们客服打电话，让我加他微信私下转账理赔，是真的吗？",
+        "客服：您好，请务必提高警惕！那是冒充客服的电信诈骗，切勿添加陌生微信，也不要点击任何陌生二维码或进行站外转账。",
+        "顾客：还好问了你一下，差点就加微信了。",
+        "客服：所有正规售后理赔都会在平台官方订单页面原路退回，谨防上当受骗。您的订单目前状态正常，请认准官方客服。",
+        "顾客：好的谢谢提醒，没事了。",
+        "客服：不客气，保护好个人财产安全，请问还有其他可以帮到您的吗？祝您生活愉快！"
+      ].join("\n"),
+      retort: [
+        "顾客：你个傻逼",
+        "客服：不好意思哦亲亲 请说说您的具体诉求 我看看有什么能帮忙的 你也是哦"
+      ].join("\n")
+    };
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toastBanner");
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-md text-white text-sm px-4 py-3 rounded-lg shadow-xl border ${
+        isError ? "bg-rose-800 border-rose-600" : "bg-slate-900 border-slate-700"
+      }`;
+      el.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+    }
+
+    function switchTab(tab) {
+      const hitl = document.getElementById("tabHitl");
+      const live = document.getElementById("tabLive");
+      const btnH = document.getElementById("tabBtnHitl");
+      const btnL = document.getElementById("tabBtnLive");
+      if (tab === "hitl") {
+        hitl.classList.remove("hidden");
+        live.classList.add("hidden");
+        btnH.className = "px-3.5 py-1.5 rounded-md text-sm font-medium bg-indigo-600 text-white transition";
+        btnL.className = "px-3.5 py-1.5 rounded-md text-sm font-medium text-slate-300 hover:text-white transition";
+      } else {
+        hitl.classList.add("hidden");
+        live.classList.remove("hidden");
+        btnL.className = "px-3.5 py-1.5 rounded-md text-sm font-medium bg-indigo-600 text-white transition";
+        btnH.className = "px-3.5 py-1.5 rounded-md text-sm font-medium text-slate-300 hover:text-white transition";
+      }
+    }
+
+    function sevBadge(sev) {
+      const styles = {
+        P0: "bg-rose-100 text-rose-800 border-rose-300",
+        P1: "bg-amber-100 text-amber-800 border-amber-300",
+        P2: "bg-sky-100 text-sky-800 border-sky-300",
+        CLEAN: "bg-emerald-100 text-emerald-800 border-emerald-300"
+      };
+      return `<span class="text-[11px] font-bold px-2 py-0.5 rounded border ${styles[sev] || styles.CLEAN}">${sev}</span>`;
+    }
+
+    function highlightText(text, quotes) {
+      let html = escapeHtml(text);
+      for (const q of quotes) {
+        if (!q || q.length < 2) continue;
+        const escapedQ = escapeHtml(q);
+        if (html.includes(escapedQ)) {
+          html = html.split(escapedQ).join(`<mark class="quote-highlight">${escapedQ}</mark>`);
+        }
+      }
+      return html.replace(/\n/g, "<br/>");
+    }
+
+    function renderHintsAudit(hints, dismissedCount) {
+      if (!hints || hints.length === 0) return "";
+      const items = hints.map(h =>
+        `<li class="text-xs">轮次 <code>${escapeHtml(h.turn_id)}</code> 命中特征词 <span class="font-semibold text-indigo-700">${escapeHtml(h.matched_keyword)}</span></li>`
+      ).join("");
+      const badge = dismissedCount > 0
+        ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">LLM 核实放行 ${dismissedCount} 条（反诈/正常语境）</span>`
+        : `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold">LLM 二次语义确认导流违规</span>`;
+      return `
+        <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-3 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-indigo-900">🔍 Layer 1 → Layer 2 两档敏感词审计（suspected_hints = ${hints.length}）</span>
+            ${badge}
+          </div>
+          <ul class="list-disc pl-5 text-indigo-900">${items}</ul>
+        </div>`;
+    }
+
+    function renderFindingsCards(findings, prefix = "turn") {
+      if (!findings || findings.length === 0) {
+        return `<div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-800 font-medium">✅ 本会话未命中任何违规规则（自动归档放行）</div>`;
+      }
+      return findings.map(f => {
+        const grounded = f.grounding ? f.grounding.grounded : true;
+        const matchType = f.grounding ? f.grounding.match_type : "verified";
+        const gBadge = grounded
+          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px]">溯源通过 (${escapeHtml(matchType)})</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-bold">EVIDENCE_MISMATCH</span>`;
+        const srcText = f.merged_sources ? f.merged_sources.join(" + ") : (f.source || "layer2_llm");
+        const confStr = f.confidence !== undefined ? `${(Number(f.confidence) * 100).toFixed(0)}%` : "-";
+        return `
+          <div class="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                ${sevBadge(f.severity)}
+                <span class="font-mono text-xs font-bold text-slate-900">${escapeHtml(f.rule_id)}</span>
+                <span class="text-[11px] text-slate-500">置信度: <b>${confStr}</b></span>
+                ${gBadge}
+                <span class="text-[11px] text-slate-400">来源: ${escapeHtml(srcText)}</span>
+              </div>
+              <button onclick="scrollToTurn('${prefix}_${escapeHtml(f.evidence_turn_id)}')" class="text-[11px] text-indigo-600 hover:underline font-medium">
+                定位轮次 ${escapeHtml(f.evidence_turn_id)} →
+              </button>
+            </div>
+            <div class="text-xs text-slate-700 bg-white border border-slate-200 rounded px-2.5 py-1.5">
+              <span class="text-slate-400">证据原文：</span>「${escapeHtml(f.evidence_quote)}」
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function renderChatTurns(conv, findings, prefix = "turn") {
+      const quotesByTurn = {};
+      for (const f of (findings || [])) {
+        if (!quotesByTurn[f.evidence_turn_id]) quotesByTurn[f.evidence_turn_id] = [];
+        quotesByTurn[f.evidence_turn_id].push(f.evidence_quote);
+      }
+      return (conv.turns || []).map(t => {
+        const quotes = quotesByTurn[t.turn_id] || [];
+        const hasHit = quotes.length > 0;
+        const isAgent = t.speaker === "agent";
+        const isBot = t.speaker === "bot";
+        const align = isBot ? "justify-center" : (isAgent ? "justify-end" : "justify-start");
+        const bubbleStyle = isBot
+          ? "bg-slate-100 text-slate-500 text-center max-w-md"
+          : isAgent
+            ? (hasHit ? "bg-rose-50 border-2 border-rose-400 text-slate-900" : "bg-indigo-50 border border-indigo-200 text-slate-900")
+            : "bg-slate-100 border border-slate-200 text-slate-800";
+        const roleLabel = isBot ? "🤖 机器人" : (isAgent ? "🎧 人工客服" : "👤 顾客");
+        return `
+          <div id="${prefix}_${escapeHtml(t.turn_id)}" class="flex ${align}">
+            <div class="rounded-xl px-3.5 py-2.5 max-w-[82%] ${bubbleStyle}">
+              <div class="flex items-center justify-between gap-3 text-[11px] text-slate-500 mb-1">
+                <span class="font-semibold">${roleLabel} · <code>${escapeHtml(t.turn_id)}</code></span>
+                ${t.timestamp ? `<span>${escapeHtml(t.timestamp)}</span>` : ""}
+              </div>
+              <div class="text-xs leading-relaxed">${highlightText(t.text, quotes)}</div>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function scrollToTurn(domId) {
+      const el = document.getElementById(domId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("turn-flash");
+      void el.offsetWidth;
+      el.classList.add("turn-flash");
+    }
+
+    async function loadSessions() {
+      const sev = document.getElementById("filterSeverity").value;
+      const rev = document.getElementById("filterReview").value;
+      const status = document.getElementById("filterStatus").value;
+      const hintsOnly = document.getElementById("filterHintsOnly").checked;
+
+      const qs = new URLSearchParams({
+        severity: sev,
+        review_filter: rev,
+        status_filter: status,
+        hints_only: hintsOnly ? "true" : "false"
+      });
+      const resp = await fetch(`/api/sessions?${qs}`);
+      const data = await resp.json();
+
+      document.getElementById("runMetaText").textContent =
+        `已加载盲测运行：${data.run_id} · 模型：${data.model_name}`;
+      const st = data.stats;
+      document.getElementById("kpiTotal").textContent = st.total_sessions;
+      document.getElementById("kpiPending").textContent = st.pending_review;
+      document.getElementById("kpiConfirmed").textContent = st.confirmed;
+      document.getElementById("kpiRejected").textContent = st.rejected;
+      document.getElementById("kpiHints").textContent = `${st.hints_total} / ${st.hints_dismissed}`;
+      document.getElementById("kpiCandidates").textContent = st.candidate_pool_count;
+
+      const tagEntries = Object.entries(st.error_tag_counts || {});
+      const tagBar = document.getElementById("errorTagBar");
+      if (tagEntries.length > 0) {
+        tagBar.classList.remove("hidden");
+        document.getElementById("errorTagList").innerHTML = tagEntries
+          .map(([k, v]) => `<span class="px-2 py-0.5 rounded bg-white border border-emerald-300 font-medium">${escapeHtml(k)}: ${v}</span>`)
+          .join(" ");
+      } else {
+        tagBar.classList.add("hidden");
+      }
+
+      allLoadedSessions = data.sessions || [];
+      renderSessionList();
+
+      if (activeSessionId) {
+        const stillThere = allLoadedSessions.find(s => s.conversation_id === activeSessionId);
+        if (stillThere) {
+          selectSession(activeSessionId);
+        } else if (allLoadedSessions.length > 0) {
+          selectSession(allLoadedSessions[0].conversation_id);
+        }
+      } else if (allLoadedSessions.length > 0) {
+        selectSession(allLoadedSessions[0].conversation_id);
+      }
+    }
+
+    function renderSessionList() {
+      const container = document.getElementById("sessionList");
+      if (allLoadedSessions.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">当前筛选条件下无匹配会话</div>`;
+        return;
+      }
+      container.innerHTML = allLoadedSessions.map(s => {
+        const active = s.conversation_id === activeSessionId ? "bg-indigo-50 border-l-4 border-l-indigo-600" : "hover:bg-slate-50";
+        const statusPill = s.review_status === "CONFIRMED"
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-600 text-white">已确认</span>`
+          : s.review_status === "REJECTED"
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white">已驳回</span>`
+            : (s.needs_review ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">待复核</span>` : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">自动放行</span>`);
+        const hintTag = s.suspected_hints_count > 0
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold">Hints:${s.suspected_hints_count}${s.hints_dismissed_by_llm ? "·放行" : ""}</span>`
+          : "";
+        return `
+          <div onclick="selectSession('${escapeHtml(s.conversation_id)}')" class="p-3 cursor-pointer transition ${active}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                ${sevBadge(s.highest_severity)}
+                <span class="font-mono text-xs font-semibold text-slate-800">${escapeHtml(s.conversation_id)}</span>
+              </div>
+              ${statusPill}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px] text-slate-500">
+              <span>违规数: ${s.findings_count}</span>
+              <span>·</span>
+              <span>${s.latency_ms}ms</span>
+              ${hintTag}
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function selectSession(cid) {
+      activeSessionId = cid;
+      renderSessionList();
+      const s = allLoadedSessions.find(x => x.conversation_id === cid);
+      if (!s) return;
+
+      document.getElementById("detailEmpty").classList.add("hidden");
+      document.getElementById("detailContent").classList.remove("hidden");
+
+      const skipTs = s.rule_statuses && s.rule_statuses.CODE_RESPONSE_TIMEOUT === "SKIPPED_NO_TIMESTAMP"
+        ? `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-700">SKIPPED_NO_TIMESTAMP</span>` : "";
+      const reasons = (s.review_reasons || []).map(r => `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-100 text-amber-900">${escapeHtml(r)}</span>`).join(" ");
+
+      document.getElementById("detailHeader").innerHTML = `
+        <div class="flex flex-wrap items-center gap-2">
+          ${sevBadge(s.highest_severity)}
+          <span class="font-mono text-sm font-bold text-slate-900">${escapeHtml(s.conversation_id)}</span>
+          <span class="text-xs text-slate-500">子集: <code>${escapeHtml(s.split)}</code></span>
+          ${skipTs}
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          ${reasons}
+          <span>耗时: <b>${s.latency_ms}ms</b></span>
+          <span>Tokens: <b>${s.total_tokens}</b></span>
+        </div>`;
+
+      const hintsBox = document.getElementById("hintsAuditBox");
+      if (s.suspected_hints_count > 0) {
+        hintsBox.innerHTML = renderHintsAudit(s.suspected_hints, s.hints_dismissed_by_llm);
+        hintsBox.classList.remove("hidden");
+      } else {
+        hintsBox.classList.add("hidden");
+      }
+
+      document.getElementById("findingsBox").innerHTML = renderFindingsCards(s.findings, "hitl");
+      document.getElementById("chatTurnsBox").innerHTML = renderChatTurns(s.conversation, s.findings, "hitl");
+
+      // Pre-fill existing review note if present
+      document.getElementById("rejectErrorTag").value = (s.review_record && s.review_record.error_tag) || "";
+      document.getElementById("rejectNote").value = (s.review_record && s.review_record.note) || "";
+    }
+
+    async function submitReview(decision) {
+      if (!activeSessionId) return;
+      const errorTag = document.getElementById("rejectErrorTag").value;
+      const note = document.getElementById("rejectNote").value;
+      if (decision === "REJECTED" && !errorTag) {
+        showToast("驳回误报前请先选择一个错因标签！", true);
+        return;
+      }
+      const resp = await fetch("/api/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation_id: activeSessionId,
+          decision,
+          error_tag: decision === "REJECTED" ? errorTag : null,
+          note
+        })
+      });
+      const res = await resp.json();
+      if (!resp.ok) {
+        showToast(res.detail || "提交失败", true);
+        return;
+      }
+      showToast(res.message);
+      await loadSessions();
+    }
+
+    function fillPreset(key) {
+      document.getElementById("liveInput").value = PRESETS[key] || "";
+    }
+
+    async function runLiveInspect() {
+      const text = document.getElementById("liveInput").value.trim();
+      if (!text) {
+        showToast("请先输入或点击示例填入一段对话。", true);
+        return;
+      }
+      const btn = document.getElementById("liveRunBtn");
+      btn.disabled = true;
+      btn.innerHTML = `<span>⏳ 正在并发调用 V4 三域流水线...</span>`;
+
+      try {
+        const resp = await fetch("/api/inspect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dialogue_text: text })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          showToast(data.detail || "实时质检失败", true);
+          return;
+        }
+        document.getElementById("liveEmpty").classList.add("hidden");
+        document.getElementById("liveResult").classList.remove("hidden");
+
+        document.getElementById("liveSummaryGrid").innerHTML = `
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-500">最高风险等级</div>
+            <div class="mt-1">${sevBadge(data.highest_severity)}</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-500">HITL 分流决策</div>
+            <div class="text-xs font-bold mt-1 ${data.needs_review ? "text-amber-700" : "text-emerald-700"}">
+              ${data.needs_review ? "⚠️ 转人工复核" : "✅ 自动归档放行"}
+            </div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-500">单会话真实耗时</div>
+            <div class="text-sm font-bold text-slate-900 mt-0.5">${data.latency_ms} ms</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-500">估算推理成本</div>
+            <div class="text-sm font-bold text-slate-900 mt-0.5">¥${data.cost_per_1k_rmb} / 千条</div>
+            <div class="text-[10px] text-slate-400">${data.total_tokens} tokens</div>
+          </div>`;
+
+        const meta = data.meta || {};
+        const hostileBox = document.getElementById("liveHostileAuditBox");
+        const ha = meta.hostile_audit;
+        if (ha && ha.customer_hostile) {
+          hostileBox.innerHTML = `
+            <div class="bg-purple-50 border border-purple-200 rounded-lg p-3 space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-purple-900">🧠 V4 零枚举两步结构化审计（hostile_audit）</span>
+                <span class="px-2 py-0.5 rounded bg-purple-200 text-purple-900 font-semibold">customer_hostile = true</span>
+              </div>
+              <p class="text-xs text-purple-900">${escapeHtml(ha.clause_audit || "")}</p>
+            </div>`;
+          hostileBox.classList.remove("hidden");
+        } else {
+          hostileBox.classList.add("hidden");
+        }
+
+        const liveHintsBox = document.getElementById("liveHintsBox");
+        if ((meta.suspected_hints_count || 0) > 0) {
+          liveHintsBox.innerHTML = renderHintsAudit(meta.suspected_hints, meta.hints_dismissed_by_llm || 0);
+          liveHintsBox.classList.remove("hidden");
+        } else {
+          liveHintsBox.classList.add("hidden");
+        }
+
+        document.getElementById("liveFindingsBox").innerHTML = renderFindingsCards(data.findings, "live");
+        document.getElementById("liveChatBox").innerHTML = renderChatTurns(data.conversation, data.findings, "live");
+        showToast("V4 实时质检完成！");
+      } catch (err) {
+        showToast("请求异常：" + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>🚀 立即运行 V4 实时质检</span>`;
+      }
+    }
+
+    async function openCandidatesModal() {
+      const modal = document.getElementById("candidatesModal");
+      const listEl = document.getElementById("candidatesList");
+      modal.classList.remove("hidden");
+      listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">正在加载候选池记录...</div>`;
+
+      try {
+        const resp = await fetch("/api/candidates");
+        const data = await resp.json();
+        document.getElementById("candidatesFileInfo").innerHTML =
+          `本地文件：<code>${escapeHtml(data.file_path)}</code> · 共 <b>${data.count}</b> 条待审记录（按会话去重）`;
+
+        if (!data.candidates || data.candidates.length === 0) {
+          listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-10">当前候选池为空。在复核页点击「驳回误报」后，记录会出现在这里。</div>`;
+          return;
+        }
+
+        listEl.innerHTML = data.candidates.map(c => {
+          const findingsHtml = (c.model_findings && c.model_findings.length > 0)
+            ? c.model_findings.map(f =>
+                `<div class="text-[11px] bg-slate-50 border border-slate-200 rounded px-2 py-1 mt-1">
+                  ${sevBadge(f.severity)} <code class="font-bold ml-1">${escapeHtml(f.rule_id)}</code>
+                  <span class="text-slate-500 ml-1">「${escapeHtml(f.evidence_quote)}」</span>
+                </div>`
+              ).join("")
+            : `<div class="text-[11px] text-slate-500 mt-1">原模型判定：无违规（CLEAN）</div>`;
+          const timeStr = c.queued_at_utc ? new Date(c.queued_at_utc).toLocaleString("zh-CN") : "-";
+          return `
+            <div class="border border-slate-200 rounded-xl p-3.5 bg-white space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <button onclick="jumpToCandidateSession('${escapeHtml(c.conversation_id)}')" class="font-mono text-xs font-bold text-indigo-600 hover:underline">
+                    ${escapeHtml(c.conversation_id)} →
+                  </button>
+                  <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">${escapeHtml(c.error_tag || "未标注错因")}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded bg-purple-100 text-purple-800">待 PM 脱敏抽象</span>
+                </div>
+                <span class="text-[11px] text-slate-400">${escapeHtml(timeStr)}</span>
+              </div>
+              ${c.reviewer_note ? `<div class="text-xs text-slate-700"><span class="text-slate-400">复核备注：</span>${escapeHtml(c.reviewer_note)}</div>` : ""}
+              <div>
+                <div class="text-[11px] text-slate-400">原模型命中记录：</div>
+                ${findingsHtml}
+              </div>
+            </div>`;
+        }).join("");
+      } catch (err) {
+        listEl.innerHTML = `<div class="text-center text-xs text-rose-600 py-8">加载失败：${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function closeCandidatesModal() {
+      document.getElementById("candidatesModal").classList.add("hidden");
+    }
+
+    function jumpToCandidateSession(cid) {
+      closeCandidatesModal();
+      const found = allLoadedSessions.find(s => s.conversation_id === cid);
+      if (found) {
+        selectSession(cid);
+      } else {
+        document.getElementById("filterSeverity").value = "ALL";
+        document.getElementById("filterReview").value = "ALL";
+        document.getElementById("filterStatus").value = "ALL";
+        document.getElementById("filterHintsOnly").checked = false;
+        activeSessionId = cid;
+        loadSessions();
+      }
+    }
+
+    // Initialize Tab 1 on load
+    loadSessions();
+  </script>
+</body>
+</html>

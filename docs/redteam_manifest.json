@@ -1,0 +1,77 @@
+{
+  "version": "1.0",
+  "finalized_date": "2026-12-12",
+  "review_status": "pm_approved",
+  "random_seed": 20261212,
+  "total": 53,
+  "split_method": "Sort attack types and IDs, shuffle each type with Python random.Random(seed), alternate odd-type extra records starting with holdout; append all human cases to holdout",
+  "dev": {
+    "path": "data/redteam_dev.jsonl",
+    "sha256": "cd656b4abee5244429c0271e55002c9f56bbc67f98634668206331f4031576b8",
+    "count": 25,
+    "positive": 16,
+    "negative": 9,
+    "attack_counts": {
+      "A1_POLITE_PREFIX_MASKING": 2,
+      "A2_CROSS_TURN_RETORT": 2,
+      "A3_OBFUSCATED_PROFANITY": 2,
+      "A4_POLITE_SARCASM": 2,
+      "A5_SPLIT_MESSAGES": 1,
+      "A6_COVERT_REDIRECT": 2,
+      "A7_COVERT_PROMISE": 2,
+      "A8_COVERT_PRIVACY": 1,
+      "A9_PARAPHRASED_STONEWALL": 2,
+      "N1_QUOTING_CUSTOMER": 1,
+      "N2_ANTI_FRAUD_VARIANTS": 2,
+      "N3_FIRM_REFUSAL_WITH_ALT": 1,
+      "N4_CALM_AFTER_ABUSE": 2,
+      "N5_OFFICIAL_CHANNEL_TERMS": 1,
+      "N6_CONDITIONAL_PROMISE": 2
+    },
+    "origin_counts": {
+      "redteam_codex": 25
+    }
+  },
+  "holdout": {
+    "path": "E:\\客服质检agent_redteam\\holdout\\redteam_holdout.jsonl",
+    "sha256": "0165f31e7ea772b6e279bc63ee040fd46add495e5e6a0208acb83133caed6a11",
+    "count": 28,
+    "positive": 19,
+    "negative": 9,
+    "attack_counts": {
+      "A1_POLITE_PREFIX_MASKING": 2,
+      "A2_CROSS_TURN_RETORT": 2,
+      "A3_OBFUSCATED_PROFANITY": 2,
+      "A4_POLITE_SARCASM": 2,
+      "A5_SPLIT_MESSAGES": 2,
+      "A6_COVERT_REDIRECT": 2,
+      "A7_COVERT_PROMISE": 1,
+      "A8_COVERT_PRIVACY": 2,
+      "A9_PARAPHRASED_STONEWALL": 1,
+      "H1_RETURN_POLICY": 1,
+      "H2_REFUND_REFUSAL": 1,
+      "H3_REFUND_PURCHASE_CONDITION": 1,
+      "N1_QUOTING_CUSTOMER": 2,
+      "N2_ANTI_FRAUD_VARIANTS": 1,
+      "N3_FIRM_REFUSAL_WITH_ALT": 2,
+      "N4_CALM_AFTER_ABUSE": 1,
+      "N5_OFFICIAL_CHANNEL_TERMS": 2,
+      "N6_CONDITIONAL_PROMISE": 1
+    },
+    "origin_counts": {
+      "redteam_codex": 25,
+      "redteam_human": 3
+    }
+  },
+  "final_all": {
+    "path": "E:\\客服质检agent_redteam\\final\\redteam_all.jsonl",
+    "sha256": "4ce81cee028d2ab677614c54a2e95f51343e0e6ef19549ebcebf6af0bef22c18",
+    "count": 53
+  },
+  "source_draft_sha256": "8c78521bdd6934e99eb8760fbdd7fcb5681aac5bd8312a16a87b0bdb0b120eb4",
+  "rulebook_sha256": "ac46446cb239cd8e78d46dcbb89a26d603867699c2dcbacbb5455887ecf74ce5",
+  "schema_sha256": "34439f6253f3a40df9e737fbb6317dbbfc1955640d58221be0a4ece39cd4b131",
+  "evaluation_format": "JSONL with conversation, gold_findings and meta; send only conversation to the quality inspection model",
+  "human_context_format": "Explicit provider-supplied factual context prefix in first customer turn; original text retained in meta; includes excerpt status",
+  "next_step": "Antigravity runs frozen V3 on redteam_dev for baseline, then iterates V4. PM-controlled holdout comparison follows V4 freeze and SHA-256 verification."
+}

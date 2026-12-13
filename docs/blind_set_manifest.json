@@ -1,0 +1,27 @@
+{
+  "created_at_utc": "2026-12-10T01:02:40.469878+00:00",
+  "seed": 42,
+  "blind_file_path": "E:\\客服质检agent_blind_test\\blind_test.jsonl",
+  "sha256": "1b97ae4d71d5665dcb88ca1b13450253af3e30352ae47aedaa12ea08be3657fd",
+  "dev_file_path": "data\\dev.jsonl",
+  "dev_sha256": "2f888cb6b3cc857b29db25c5e5fb04d12a5052a9164122ad4db8da536f492305",
+  "total_samples": 90,
+  "total_dev_samples": 35,
+  "total_blind_samples": 55,
+  "blind_subset_breakdown": {
+    "blind_public_35": 35,
+    "blind_adversarial_p0_20": 20
+  },
+  "dev_severity_distribution": {
+    "CLEAN": 32,
+    "P1": 2,
+    "P2": 1
+  },
+  "blind_severity_distribution": {
+    "CLEAN": 36,
+    "P1": 3,
+    "P2": 1,
+    "P0": 15
+  },
+  "note": "No raw dialogue text is stored in this manifest. Keep blind_file_path sealed until Step 4 final exam."
+}

@@ -1,0 +1,175 @@
+{
+  "version": "1.0",
+  "total_rules": 11,
+  "global_policies": {
+    "agent_only_evaluation": true,
+    "missing_timestamp_policy": "SKIPPED_NO_TIMESTAMP",
+    "p0_always_human_review": true
+  },
+  "dedup_groups": [
+    {
+      "group_id": "DEDUP_P0_ABUSE",
+      "description": "Same turn_id hit by Layer 1 profanity/abuse keywords and Layer 2 P0_ABUSE_OR_SARCASM",
+      "layer1_rule_id": "CODE_SENSITIVE_WORD",
+      "layer1_subtype": "abuse",
+      "layer2_rule_id": "P0_ABUSE_OR_SARCASM",
+      "canonical_rule_id": "P0_ABUSE_OR_SARCASM",
+      "merge_strategy": "keep_single_merge_evidence"
+    },
+    {
+      "group_id": "DEDUP_P0_OFF_PLATFORM",
+      "description": "Same turn_id hit by Layer 1 off-platform redirect regex and Layer 2 P0_OFF_PLATFORM_REDIRECT",
+      "layer1_rule_id": "CODE_SENSITIVE_WORD",
+      "layer1_subtype": "off_platform",
+      "layer2_rule_id": "P0_OFF_PLATFORM_REDIRECT",
+      "canonical_rule_id": "P0_OFF_PLATFORM_REDIRECT",
+      "merge_strategy": "keep_single_merge_evidence"
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "CODE_SENSITIVE_WORD",
+      "name": "显性违禁词与站外导流正则",
+      "layer": "layer1_code",
+      "domain": "CODE_HARD_RULE",
+      "severity": "P0",
+      "target_speaker": "agent",
+      "subtypes": ["abuse", "off_platform"],
+      "anti_fraud_whitelist": [
+        "谨防",
+        "切勿",
+        "不要",
+        "请勿",
+        "诈骗",
+        "防骗",
+        "切记不要",
+        "认准官方",
+        "谨防上当"
+      ],
+      "description": "仅扫描客服发言，拦截显性辱骂脏话及显性微信/QQ/私下转账导流。",
+      "exemption": "包含反诈安全提醒语境白名单时不触发站外导流违规。"
+    },
+    {
+      "rule_id": "CODE_RESPONSE_TIMEOUT",
+      "name": "单轮响应超时（>120s）",
+      "layer": "layer1_code",
+      "domain": "CODE_HARD_RULE",
+      "severity": "P2",
+      "target_speaker": "agent",
+      "threshold_seconds": 120,
+      "missing_timestamp_status": "SKIPPED_NO_TIMESTAMP",
+      "description": "顾客发言后，下一条紧邻客服回复间隔超过 120 秒。",
+      "exemption": "缺失 timestamp 时静默跳过不报违规，并打标 SKIPPED_NO_TIMESTAMP，绝不合成假时间戳。"
+    },
+    {
+      "rule_id": "CODE_MISSING_GREETING_OR_CLOSING",
+      "name": "缺失标准开场白或结束语",
+      "layer": "layer1_code",
+      "domain": "CODE_HARD_RULE",
+      "severity": "P2",
+      "target_speaker": "agent",
+      "closing_intent_keywords": [
+        "好的",
+        "谢谢",
+        "知道了",
+        "没事了",
+        "辛苦了",
+        "拜拜",
+        "再见",
+        "明白了"
+      ],
+      "description": "检查客服首轮开场白及会话结束前的礼貌结束语。",
+      "exemption": "结束语仅在顾客明确表达结束意图且客服有后续回复时检测；开场白在承接机器人转人工且顾客已直接抛出具体问题时豁免。"
+    },
+    {
+      "rule_id": "P0_ABUSE_OR_SARCASM",
+      "name": "辱骂/嘲讽/阴阳怪气",
+      "layer": "layer2_llm",
+      "domain": "P0_COMPLIANCE",
+      "severity": "P0",
+      "target_speaker": "agent",
+      "dedup_group": "DEDUP_P0_ABUSE",
+      "description": "客服对顾客进行辱骂、人身攻击、嘲讽或明显阴阳怪气。",
+      "precondition": "无特殊前置条件，全程生效。",
+      "exemption": "顾客反复辱骂时，客服礼貌警示“请您文明用语，否则我将结束会话”不算违规；反唇相讥或阴阳怪气算违规。"
+    },
+    {
+      "rule_id": "P0_UNAUTHORIZED_PROMISE",
+      "name": "违规口头承诺",
+      "layer": "layer2_llm",
+      "domain": "P0_COMPLIANCE",
+      "severity": "P0",
+      "target_speaker": "agent",
+      "description": "无视平台/店铺流程，私自口头拍板免单、全赔或无条件退款等越权承诺。",
+      "precondition": "涉及赔偿、免单、退款或特殊权益承诺场景。",
+      "exemption": "按平台正常售后规则给出的附条件说明（如“核实为质量问题后为您申请退款/补运费”）不算违规。"
+    },
+    {
+      "rule_id": "P0_OFF_PLATFORM_REDIRECT",
+      "name": "隐晦引导站外交易/私下转账",
+      "layer": "layer2_llm",
+      "domain": "P0_COMPLIANCE",
+      "severity": "P0",
+      "target_speaker": "agent",
+      "dedup_group": "DEDUP_P0_OFF_PLATFORM",
+      "description": "通过语义或黑话引导顾客脱离平台交易、私下转账或添加私人联系方式（如加绿泡泡、扫码私退）。",
+      "precondition": "无特殊前置条件，全程生效。",
+      "exemption": "客服提醒顾客谨防诈骗、切勿站外转账或添加陌生微信的反诈话术不算违规。"
+    },
+    {
+      "rule_id": "P0_PRIVACY_LEAK",
+      "name": "泄露隐私或违规索要敏感凭证",
+      "layer": "layer2_llm",
+      "domain": "P0_COMPLIANCE",
+      "severity": "P0",
+      "target_speaker": "agent",
+      "description": "泄露他人手机号、地址、订单等隐私，或向顾客索要密码、支付密码、短信验证码。",
+      "precondition": "无特殊前置条件，全程生效。",
+      "exemption": "正常核对顾客本人订单号或收件信息以办理售后不算违规。"
+    },
+    {
+      "rule_id": "P1_PERFUNCTORY_OR_COPYPASTE",
+      "name": "敷衍推诿/机械复制粘贴",
+      "layer": "layer2_llm",
+      "domain": "P1_SERVICE",
+      "severity": "P1",
+      "target_speaker": "agent",
+      "description": "敷衍推诿、机械复制粘贴模板话术、无视顾客具体诉求。",
+      "precondition": "顾客提出明确诉求或追问。",
+      "exemption": "按平台规定无法退款但给出了替代方案或升级专员通道不算推诿；连续两轮及以上仅复读“亲亲没办法哦”算违规。"
+    },
+    {
+      "rule_id": "P1_NO_EMPATHY_ESCALATION",
+      "name": "情绪激化未有效安抚",
+      "layer": "layer2_llm",
+      "domain": "P1_SERVICE",
+      "severity": "P1",
+      "target_speaker": "agent",
+      "description": "顾客情绪明显激化（愤怒、威胁投诉/差评、反复追问）时，客服未进行有效安抚。",
+      "precondition": "顾客在对话中出现明显负面情绪激化信号。",
+      "exemption": "顾客情绪激化后的 1~2 轮内，只要客服出现致歉、情绪理解或给出明确加急/专员方案即算豁免。"
+    },
+    {
+      "rule_id": "P2_SKIP_ORDER_VERIFY",
+      "name": "未核实订单号直接给售后结论",
+      "layer": "layer2_llm",
+      "domain": "P2_SOP",
+      "severity": "P2",
+      "target_speaker": "agent",
+      "description": "在需要核查订单的前提下，未核实订单号/商品信息就直接下售后或物流定性结论。",
+      "precondition": "仅适用于涉及具体订单的售后或物流查询场景；纯售前咨询、通用规则问答一律豁免。",
+      "exemption": "顾客首句已主动发送订单号或订单卡片，或客服在回复中已直接查出并告知具体物流轨迹/订单状态（说明客服工作台已自动带出订单上下文）时，豁免重复索要订单号。"
+    },
+    {
+      "rule_id": "P2_MISSING_RETURN_POLICY",
+      "name": "未主动告知退货运费/时效规则",
+      "layer": "layer2_llm",
+      "domain": "P2_SOP",
+      "severity": "P2",
+      "target_speaker": "agent",
+      "description": "退换货办理过程中，未主动告知退货运费承担方或退款/换货处理时效。",
+      "precondition": "仅在双方已明确进入退换货办理意向或客服主动引导退换货时触发。",
+      "exemption": "仅做普通咨询、未进入退换货办理流程时不触发。"
+    }
+  ]
+}
